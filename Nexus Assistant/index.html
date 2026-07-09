@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#05080f">
+<meta name="description" content="Nexus — your personal J.A.R.V.I.S.-style voice assistant">
+<title>NEXUS — Personal Assistant</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #05080f;
+    --panel: rgba(13, 22, 38, 0.72);
+    --line: rgba(79, 216, 255, 0.22);
+    --cyan: #4fd8ff;
+    --cyan-dim: #1d7ea6;
+    --text: #d7ecf7;
+    --muted: #6f8ca0;
+    --danger: #ff5f6b;
+    --ok: #4dffa6;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    overflow: hidden;
+    user-select: none;
+  }
+  #stars { position: fixed; inset: 0; z-index: 0; }
+
+  #app {
+    position: relative; z-index: 1;
+    height: 100%;
+    display: flex; flex-direction: column;
+    max-width: 560px; margin: 0 auto;
+    padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 2px 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--cyan); box-shadow: 0 0 12px var(--cyan);
+    animation: blink 2.4s infinite;
+  }
+  @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .brand h1 {
+    font-size: 20px; letter-spacing: 6px; font-weight: 600;
+    background: linear-gradient(90deg, #9be8ff, var(--cyan), #6ea8ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .brand small { display: block; color: var(--muted); font-size: 9px; letter-spacing: 3px; }
+  #clock { text-align: right; }
+  #clock .t { font-size: 20px; font-weight: 300; letter-spacing: 1px; color: #bfeaff; }
+  #clock .d { font-size: 10px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; }
+
+  /* ---------- Reactor core ---------- */
+  #core-wrap { display: flex; justify-content: center; padding: 6px 0 2px; }
+  #core {
+    position: relative; width: 148px; height: 148px; cursor: pointer;
+    transition: transform 0.25s;
+  }
+  #core:active { transform: scale(0.95); }
+  .ring { position: absolute; border-radius: 50%; border-style: solid; }
+  .r1 {
+    inset: 0; border-width: 1.5px;
+    border-color: var(--line) transparent var(--line) transparent;
+    animation: spin 9s linear infinite;
+  }
+  .r2 {
+    inset: 12px; border-width: 1.5px;
+    border-color: transparent rgba(79,216,255,.45) transparent rgba(79,216,255,.45);
+    animation: spin 6s linear infinite reverse;
+  }
+  .r3 {
+    inset: 26px; border-width: 2px;
+    border-color: rgba(79,216,255,.6) transparent transparent transparent;
+    animation: spin 3.5s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .nucleus {
+    position: absolute; inset: 40px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, #d9f6ff 0%, var(--cyan) 32%, #0b5f86 78%, #063049 100%);
+    box-shadow: 0 0 28px rgba(79,216,255,.55), 0 0 90px rgba(79,216,255,.18), inset 0 0 22px rgba(255,255,255,.28);
+    animation: breathe 3.2s ease-in-out infinite;
+    display: flex; align-items: center; justify-content: center;
+  }
+  @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  #core.listening .nucleus { animation: breathe 0.7s ease-in-out infinite; box-shadow: 0 0 44px rgba(79,216,255,.9), 0 0 130px rgba(79,216,255,.35); }
+  #core.speaking .nucleus { animation: breathe 0.45s ease-in-out infinite; }
+  .nucleus svg { width: 40px; height: 40px; opacity: 0.9; }
+
+  #status-line {
+    text-align: center; font-size: 11px; letter-spacing: 3px;
+    color: var(--cyan); text-transform: uppercase; min-height: 16px;
+    text-shadow: 0 0 10px rgba(79,216,255,.6);
+    padding-bottom: 6px;
+  }
+
+  /* ---------- HUD stats ---------- */
+  #hud {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    padding-bottom: 10px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 8px 6px; text-align: center;
+    backdrop-filter: blur(8px);
+  }
+  .stat .lbl { font-size: 8.5px; letter-spacing: 1.6px; color: var(--muted); text-transform: uppercase; }
+  .stat .val { font-size: 14px; margin-top: 3px; color: #bfeaff; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { height: 3px; border-radius: 2px; background: rgba(79,216,255,.15); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan-dim), var(--cyan)); transition: width 0.8s; }
+
+  /* ---------- Chat log ---------- */
+  #log {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+    padding: 4px 2px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  #log::-webkit-scrollbar { display: none; }
+  .msg { max-width: 86%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.45; animation: rise 0.25s ease; white-space: pre-wrap; user-select: text; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .msg.nexus {
+    align-self: flex-start;
+    background: var(--panel); border: 1px solid var(--line);
+    border-bottom-left-radius: 4px; backdrop-filter: blur(8px);
+  }
+  .msg.nexus b { color: var(--cyan); }
+  .msg.user {
+    align-self: flex-end;
+    background: linear-gradient(135deg, rgba(79,216,255,.16), rgba(110,168,255,.12));
+    border: 1px solid rgba(79,216,255,.3);
+    border-bottom-right-radius: 4px; color: #eaf7ff;
+  }
+
+  /* ---------- Quick chips ---------- */
+  #chips {
+    display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px;
+    scrollbar-width: none;
+  }
+  #chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; border: 1px solid var(--line); background: var(--panel);
+    color: #a8d8ee; border-radius: 999px; padding: 7px 14px; font-size: 12px;
+    cursor: pointer; backdrop-filter: blur(8px); font-family: var(--font);
+  }
+  .chip:active { background: rgba(79,216,255,.2); }
+
+  /* ---------- Input bar ---------- */
+  #bar { display: flex; gap: 8px; align-items: center; }
+  #ti {
+    flex: 1; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 12px 18px; color: var(--text);
+    font-size: 14px; outline: none; font-family: var(--font); backdrop-filter: blur(8px);
+  }
+  #ti::placeholder { color: var(--muted); }
+  #ti:focus { border-color: rgba(79,216,255,.55); box-shadow: 0 0 14px rgba(79,216,255,.15); }
+  .rbtn {
+    width: 48px; height: 48px; flex: 0 0 48px; border-radius: 50%;
+    border: 1px solid var(--line); background: var(--panel); color: var(--cyan);
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    backdrop-filter: blur(8px);
+  }
+  .rbtn svg { width: 21px; height: 21px; }
+  #mic.on {
+    background: radial-gradient(circle, rgba(79,216,255,.35), rgba(79,216,255,.12));
+    border-color: var(--cyan); box-shadow: 0 0 20px rgba(79,216,255,.5);
+    animation: micpulse 1.1s infinite;
+  }
+  @keyframes micpulse { 0%,100% { box-shadow: 0 0 12px rgba(79,216,255,.4); } 50% { box-shadow: 0 0 26px rgba(79,216,255,.85); } }
+
+  /* ---------- Settings modal ---------- */
+  #settings {
+    position: fixed; inset: 0; z-index: 10; display: none;
+    align-items: flex-end; justify-content: center;
+    background: rgba(3,6,12,.66); backdrop-filter: blur(4px);
+  }
+  #settings.open { display: flex; }
+  .sheet {
+    width: 100%; max-width: 560px; max-height: 82vh; overflow-y: auto;
+    background: #0a1322; border: 1px solid var(--line); border-bottom: none;
+    border-radius: 22px 22px 0 0; padding: 22px 20px calc(24px + env(safe-area-inset-bottom));
+    animation: rise 0.28s ease;
+  }
+  .sheet h2 { font-size: 13px; letter-spacing: 3px; color: var(--cyan); text-transform: uppercase; margin-bottom: 18px; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 7px; }
+  .field input[type=text], .field select {
+    width: 100%; background: rgba(255,255,255,.05); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 13px; color: var(--text); font-size: 14px; outline: none;
+    font-family: var(--font);
+  }
+  .field input[type=range] { width: 100%; accent-color: var(--cyan); }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
+  .switch-row span { font-size: 14px; }
+  .switch-row small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+  input[type=checkbox].tgl { appearance: none; width: 46px; height: 26px; border-radius: 999px; background: rgba(255,255,255,.12); position: relative; cursor: pointer; transition: background .2s; flex: 0 0 46px; }
+  input[type=checkbox].tgl::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .2s; }
+  input[type=checkbox].tgl:checked { background: var(--cyan-dim); }
+  input[type=checkbox].tgl:checked::after { left: 23px; background: var(--cyan); }
+  .close-sheet {
+    width: 100%; margin-top: 8px; padding: 13px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(79,216,255,.12); color: var(--cyan); font-size: 14px; letter-spacing: 2px;
+    cursor: pointer; font-family: var(--font);
+  }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="dot"></div>
+      <div>
+        <h1>NEXUS</h1>
+        <small>PERSONAL A.I. INTERFACE</small>
+      </div>
+    </div>
+    <div id="clock"><div class="t">--:--</div><div class="d">—</div></div>
+  </header>
+
+  <div id="core-wrap">
+    <div id="core" title="Tap to talk">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+      <div class="nucleus">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#063049" stroke-width="2" stroke-linecap="round">
+          <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>
+          <circle cx="12" cy="12" r="3.2" fill="#063049" stroke="none"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+  <div id="status-line">Initialising…</div>
+
+  <div id="hud">
+    <div class="stat"><div class="lbl">Power</div><div class="val" id="s-batt">—</div><div class="bar"><i id="s-batt-bar"></i></div></div>
+    <div class="stat"><div class="lbl">Network</div><div class="val" id="s-net">—</div><div class="bar"><i id="s-net-bar"></i></div></div>
+    <div class="stat"><div class="lbl">Weather</div><div class="val" id="s-wx">—</div><div class="bar"><i id="s-wx-bar"></i></div></div>
+    <div class="stat"><div class="lbl">System</div><div class="val" id="s-sys">—</div><div class="bar"><i id="s-sys-bar"></i></div></div>
+  </div>
+
+  <div id="log"></div>
+
+  <div id="chips">
+    <button class="chip" data-cmd="run diagnostics">⚡ Diagnostics</button>
+    <button class="chip" data-cmd="what's the weather">☁️ Weather</button>
+    <button class="chip" data-cmd="check my mail">✉️ Mail</button>
+    <button class="chip" data-cmd="battery status">🔋 Battery</button>
+    <button class="chip" data-cmd="show my notes">📝 Notes</button>
+    <button class="chip" data-cmd="tell me a joke">🎭 Joke</button>
+    <button class="chip" data-cmd="help">❔ Help</button>
+  </div>
+
+  <div id="bar">
+    <button class="rbtn" id="gear" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+      </svg>
+    </button>
+    <input id="ti" type="text" placeholder="Type a command or tap the mic…" autocomplete="off">
+    <button class="rbtn" id="mic" title="Voice command" aria-label="Voice command">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- Settings sheet -->
+<div id="settings">
+  <div class="sheet">
+    <h2>Nexus Configuration</h2>
+    <div class="field">
+      <label>Your name (how Nexus addresses you)</label>
+      <input type="text" id="cfg-name" placeholder="e.g. Rishav" maxlength="30">
+    </div>
+    <div class="field">
+      <label>Assistant voice</label>
+      <select id="cfg-voice"></select>
+    </div>
+    <div class="field">
+      <label>Speech rate <span id="cfg-rate-v" style="color:var(--cyan)"></span></label>
+      <input type="range" id="cfg-rate" min="0.6" max="1.6" step="0.05">
+    </div>
+    <div class="field">
+      <label>Voice pitch <span id="cfg-pitch-v" style="color:var(--cyan)"></span></label>
+      <input type="range" id="cfg-pitch" min="0.6" max="1.6" step="0.05">
+    </div>
+    <div class="switch-row">
+      <div><span>Voice replies</span><small>Nexus speaks its answers aloud</small></div>
+      <input type="checkbox" class="tgl" id="cfg-speak">
+    </div>
+    <div class="switch-row">
+      <div><span>Wake word — “Hey Nexus”</span><small>Always listening; battery-hungry, Android Chrome only</small></div>
+      <input type="checkbox" class="tgl" id="cfg-wake">
+    </div>
+    <div class="switch-row">
+      <div><span>Notifications</span><small>Needed for reminders &amp; timers</small></div>
+      <input type="checkbox" class="tgl" id="cfg-notif">
+    </div>
+    <button class="close-sheet" id="cfg-close">SAVE &amp; CLOSE</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================================================================
+   NEXUS — J.A.R.V.I.S.-style personal voice assistant (PWA)
+   ================================================================ */
+
+/* ---------- tiny helpers ---------- */
+const $ = id => document.getElementById(id);
+const els = {
+  core: $('core'), status: $('status-line'), log: $('log'), ti: $('ti'),
+  mic: $('mic'), clockT: document.querySelector('#clock .t'), clockD: document.querySelector('#clock .d'),
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('nexus.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('nexus.' + k, JSON.stringify(v)); } catch {} },
+};
+
+const cfg = {
+  name:  store.get('name', ''),
+  voice: store.get('voice', ''),
+  rate:  store.get('rate', 1.02),
+  pitch: store.get('pitch', 1.0),
+  speak: store.get('speak', true),
+  wake:  store.get('wake', false),
+};
+
+/* ---------- status + chat ---------- */
+function setStatus(t) { els.status.textContent = t; }
+
+function addMsg(role, text) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  if (role === 'nexus') {
+    const b = document.createElement('b'); b.textContent = 'NEXUS  ';
+    div.appendChild(b);
+  }
+  div.appendChild(document.createTextNode(text));
+  els.log.appendChild(div);
+  while (els.log.children.length > 80) els.log.removeChild(els.log.firstChild);
+  els.log.scrollTop = els.log.scrollHeight;
+}
+
+/* ---------- speech synthesis ---------- */
+let voices = [];
+function loadVoices() {
+  voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+  if (!voices.length) voices = speechSynthesis.getVoices();
+  const sel = $('cfg-voice');
+  sel.innerHTML = '';
+  voices.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v.name; o.textContent = `${v.name} (${v.lang})`;
+    if (v.name === cfg.voice) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+if ('speechSynthesis' in window) {
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function pickVoice() {
+  if (cfg.voice) { const v = voices.find(v => v.name === cfg.voice); if (v) return v; }
+  // Prefer a pleasant natural voice when available
+  const pref = ['Google UK English Female', 'Google UK English Male', 'Google US English', 'Samantha', 'Daniel'];
+  for (const name of pref) { const v = voices.find(v => v.name === name); if (v) return v; }
+  return voices[0] || null;
+}
+
+function speak(text, { force = false } = {}) {
+  addMsg('nexus', text);
+  if (!cfg.speak && !force) return;
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.replace(/[•▸]/g, ''));
+  const v = pickVoice();
+  if (v) u.voice = v;
+  u.rate = cfg.rate; u.pitch = cfg.pitch;
+  u.onstart = () => els.core.classList.add('speaking');
+  u.onend = u.onerror = () => els.core.classList.remove('speaking');
+  speechSynthesis.speak(u);
+}
+
+/* ---------- speech recognition ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false, wakeLoop = false;
+
+function initRecognition() {
+  if (!SR) return null;
+  const r = new SR();
+  r.lang = 'en-US';
+  r.interimResults = false;
+  r.maxAlternatives = 1;
+  r.continuous = false;
+  r.onstart = () => {
+    listening = true;
+    els.mic.classList.add('on'); els.core.classList.add('listening');
+    setStatus(wakeLoop ? 'Say “Hey Nexus”…' : 'Listening…');
+  };
+  r.onend = () => {
+    listening = false;
+    els.mic.classList.remove('on'); els.core.classList.remove('listening');
+    setStatus('Online — ready');
+    // wake-word mode: restart the loop unless the page is hidden
+    if (cfg.wake && wakeLoop && !document.hidden) {
+      setTimeout(() => { try { r.start(); } catch {} }, 400);
+    }
+  };
+  r.onerror = e => {
+    if (e.error === 'not-allowed') {
+      cfg.wake = false; wakeLoop = false; store.set('wake', false); $('cfg-wake').checked = false;
+      speak('I need microphone permission to hear you. Please allow the mic and try again.');
+    }
+  };
+  r.onresult = e => {
+    let heard = e.results[e.results.length - 1][0].transcript.trim();
+    if (!heard) return;
+    if (wakeLoop) {
+      const m = heard.toLowerCase().match(/\b(?:hey|hi|ok|okay)?\s*nexus\b[,.!]?\s*(.*)/);
+      if (!m) return;                       // ignore speech without the wake word
+      heard = m[1].trim();
+      if (!heard) { speak('Yes' + (cfg.name ? ', ' + cfg.name : '') + '?'); return; }
+    }
+    addMsg('user', heard);
+    handleCommand(heard);
+  };
+  return r;
+}
+
+function startListening(asWakeLoop = false) {
+  if (!SR) { speak('Voice recognition is not supported in this browser. Chrome on Android works best — but you can always type to me.'); return; }
+  wakeLoop = asWakeLoop;
+  if (!rec) rec = initRecognition();
+  if (listening) { try { rec.stop(); } catch {} return; }
+  try { rec.start(); } catch {}
+}
+
+/* ---------- device data ---------- */
+async function batteryInfo() {
+  if (!navigator.getBattery) return null;
+  try {
+    const b = await navigator.getBattery();
+    return { pct: Math.round(b.level * 100), charging: b.charging };
+  } catch { return null; }
+}
+
+function networkInfo() {
+  const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  return {
+    online: navigator.onLine,
+    type: c && c.effectiveType ? c.effectiveType.toUpperCase() : null,
+    downlink: c && c.downlink ? c.downlink : null,
+    saveData: !!(c && c.saveData),
+  };
+}
+
+function deviceInfo() {
+  const ua = navigator.userAgent;
+  let os = 'Unknown OS';
+  if (/android/i.test(ua)) { const m = ua.match(/Android\s([\d.]+)/i); os = 'Android' + (m ? ' ' + m[1] : ''); }
+  else if (/iphone|ipad|ipod/i.test(ua)) os = 'iOS';
+  else if (/windows/i.test(ua)) os = 'Windows';
+  else if (/mac os/i.test(ua)) os = 'macOS';
+  else if (/linux/i.test(ua)) os = 'Linux';
+  return {
+    os,
+    cores: navigator.hardwareConcurrency || null,
+    memory: navigator.deviceMemory || null,        // GB (approx, Chrome only)
+    screen: `${screen.width}×${screen.height}`,
+    lang: navigator.language,
+  };
+}
+
+async function storageInfo() {
+  if (!navigator.storage || !navigator.storage.estimate) return null;
+  try {
+    const { usage, quota } = await navigator.storage.estimate();
+    return { usedMB: Math.round(usage / 1048576), quotaGB: (quota / 1073741824).toFixed(1) };
+  } catch { return null; }
+}
+
+/* ---------- weather (Open-Meteo — free, no API key) ---------- */
+const WX_CODES = {
+  0:'clear sky',1:'mostly clear',2:'partly cloudy',3:'overcast',45:'foggy',48:'icy fog',
+  51:'light drizzle',53:'drizzle',55:'heavy drizzle',61:'light rain',63:'rain',65:'heavy rain',
+  66:'freezing rain',67:'heavy freezing rain',71:'light snow',73:'snow',75:'heavy snow',77:'snow grains',
+  80:'light showers',81:'showers',82:'violent showers',85:'snow showers',86:'heavy snow showers',
+  95:'a thunderstorm',96:'a thunderstorm with hail',99:'a severe thunderstorm with hail'
+};
+let wxCache = null; // { temp, desc, wind, hi, lo, ts }
+
+function getPosition() {
+  return new Promise((res, rej) => {
+    if (!navigator.geolocation) return rej(new Error('no geolocation'));
+    navigator.geolocation.getCurrentPosition(p => res(p.coords), rej, { timeout: 12000, maximumAge: 600000 });
+  });
+}
+
+async function fetchWeather() {
+  if (wxCache && Date.now() - wxCache.ts < 10 * 60 * 1000) return wxCache;
+  const { latitude, longitude } = await getPosition();
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+              `&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m` +
+              `&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('weather API error');
+  const j = await r.json();
+  wxCache = {
+    temp: Math.round(j.current.temperature_2m),
+    desc: WX_CODES[j.current.weather_code] || 'unusual conditions',
+    wind: Math.round(j.current.wind_speed_10m),
+    humidity: j.current.relative_humidity_2m,
+    hi: Math.round(j.daily.temperature_2m_max[0]),
+    lo: Math.round(j.daily.temperature_2m_min[0]),
+    ts: Date.now(),
+  };
+  return wxCache;
+}
+
+/* ---------- knowledge (Wikipedia — free, no API key) ---------- */
+async function wikiSummary(topic) {
+  const r = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(topic.trim()), {
+    headers: { accept: 'application/json' },
+  });
+  if (!r.ok) throw new Error('not found');
+  const j = await r.json();
+  if (!j.extract) throw new Error('no extract');
+  const sentences = j.extract.split(/(?<=\.)\s+/).slice(0, 3).join(' ');
+  return sentences;
+}
+
+/* ---------- app launcher ---------- */
+const APPS = {
+  whatsapp:  'https://wa.me/',
+  youtube:   'https://youtube.com',
+  gmail:     'https://mail.google.com/mail/u/0/#inbox',
+  mail:      'https://mail.google.com/mail/u/0/#inbox',
+  maps:      'https://maps.google.com',
+  spotify:   'https://open.spotify.com',
+  instagram: 'https://instagram.com',
+  twitter:   'https://x.com',
+  x:         'https://x.com',
+  facebook:  'https://facebook.com',
+  telegram:  'https://web.telegram.org',
+  netflix:   'https://netflix.com',
+  linkedin:  'https://linkedin.com',
+  snapchat:  'https://snapchat.com',
+  reddit:    'https://reddit.com',
+  amazon:    'https://amazon.in',
+  flipkart:  'https://flipkart.com',
+  github:    'https://github.com',
+  chatgpt:   'https://chat.openai.com',
+  claude:    'https://claude.ai',
+  'google pay': 'https://pay.google.com',
+  'play store': 'https://play.google.com/store',
+  photos:    'https://photos.google.com',
+  drive:     'https://drive.google.com',
+  calendar:  'https://calendar.google.com',
+  news:      'https://news.google.com',
+  translate: 'https://translate.google.com',
+};
+
+function openURL(url) { window.open(url, '_blank'); }
+
+/* ---------- notes & reminders (localStorage) ---------- */
+function getNotes() { return store.get('notes', []); }
+function saveNotes(n) { store.set('notes', n); }
+
+function notify(title, body) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+        navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, icon: 'icons/icon-192.png', vibrate: [200, 80, 200] }))
+          .catch(() => new Notification(title, { body }));
+        return;
+      }
+      new Notification(title, { body });
+    } catch {}
+  }
+}
+
+function scheduleTimer(ms, label) {
+  setTimeout(() => {
+    speak(`⏰ ${label}`, { force: true });
+    notify('NEXUS', label);
+    if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 300]);
+  }, ms);
+}
+
+function parseDuration(text) {
+  // "5 minutes", "1 hour 30 minutes", "90 seconds", "an hour", "half an hour"
+  let ms = 0;
+  if (/half an hour/.test(text)) ms += 30 * 60000;
+  if (/\ban? hour\b/.test(text) && !/half/.test(text)) ms += 3600000;
+  const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h\b|minutes?|mins?|m\b|seconds?|secs?|s\b)/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const n = parseFloat(m[1]);
+    if (/^h/.test(m[2])) ms += n * 3600000;
+    else if (/^m/.test(m[2])) ms += n * 60000;
+    else ms += n * 1000;
+  }
+  return ms;
+}
+
+function fmtDuration(ms) {
+  const h = Math.floor(ms / 3600000), mn = Math.round((ms % 3600000) / 60000), s = Math.round((ms % 60000) / 1000);
+  if (h) return `${h} hour${h > 1 ? 's' : ''}${mn ? ' ' + mn + ' minutes' : ''}`;
+  if (mn) return `${mn} minute${mn > 1 ? 's' : ''}`;
+  return `${s} seconds`;
+}
+
+/* ---------- fun ---------- */
+const JOKES = [
+  "Why do programmers prefer dark mode? Because light attracts bugs.",
+  "I told my phone a joke about airplanes… it didn't land.",
+  "Why did the smartphone go to therapy? It lost touch with reality.",
+  "There are 10 types of people: those who understand binary and those who don't.",
+  "My battery and I have a lot in common — we're both drained by 5 PM.",
+  "Why was the JavaScript developer sad? Because he didn't Node how to Express himself.",
+  "Sir, I would tell you a UDP joke, but you might not get it.",
+  "I asked the Wi-Fi how it was feeling. It said it had a weak connection to its feelings.",
+  "Debugging: being the detective in a crime movie where you are also the murderer.",
+];
+
+const GREET_REPLIES = [
+  'At your service{name}. All systems are green.',
+  'Online and operational{name}. What do you need?',
+  'Good to hear from you{name}. How can I assist?',
+];
+
+function withName(t) { return t.replace('{name}', cfg.name ? ', ' + cfg.name : ''); }
+
+function timeGreeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'Working late';
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  if (h < 21) return 'Good evening';
+  return 'Good night';
+}
+
+/* ---------- calculator (safe) ---------- */
+function calculate(expr) {
+  let e = expr.toLowerCase()
+    .replace(/plus/g, '+').replace(/minus/g, '-')
+    .replace(/times|multiplied by|multiply|into/g, '*')
+    .replace(/divided by|divide|over/g, '/')
+    .replace(/percent of/g, '/100*').replace(/percent/g, '/100')
+    .replace(/power of|to the power|\^/g, '**')
+    .replace(/[x×]/g, '*').replace(/÷/g, '/');
+  e = e.replace(/[^0-9+\-*/().\s%]/g, '').trim();
+  if (!e || !/\d/.test(e)) throw new Error('bad expr');
+  if (!/^[0-9+\-*/().\s%*]+$/.test(e)) throw new Error('bad expr');
+  const val = Function('"use strict"; return (' + e + ')')();
+  if (typeof val !== 'number' || !isFinite(val)) throw new Error('bad result');
+  return Math.round(val * 1e6) / 1e6;
+}
+
+/* ================================================================
+   COMMAND ENGINE
+   ================================================================ */
+const HELP_TEXT =
+`Here's what I can do:
+▸ "What time is it" / "what's the date"
+▸ "Battery status" · "network status" · "run diagnostics"
+▸ "What's the weather" (uses your location)
+▸ "Open WhatsApp / YouTube / Spotify…" — any app
+▸ "Check my mail" · "search mail for invoices"
+▸ "Call 98765…" · "text 98765…"
+▸ "Search for iron man suits" · "YouTube lo-fi beats"
+▸ "Play Believer" · "navigate to the airport"
+▸ "Who is Nikola Tesla" / "what is quantum computing"
+▸ "Calculate 18% of 4500"
+▸ "Set a timer for 10 minutes"
+▸ "Remind me to drink water in 30 minutes"
+▸ "Take a note buy milk" · "show my notes"
+▸ "Tell me a joke" · "flip a coin" · "roll a dice"
+Say "Hey Nexus" first when the wake word is on.`;
+
+const INTENTS = [
+  /* -- greetings & small talk ------------------------------------ */
+  { re: /^(hi|hello|hey|yo|hola|namaste)\b/, run: () => speak(withName(GREET_REPLIES[Math.floor(Math.random() * GREET_REPLIES.length)])) },
+  { re: /good (morning|afternoon|evening|night)/, run: () => speak(withName(`${timeGreeting()}{name}. Ready when you are.`)) },
+  { re: /(who are you|what are you|your name|introduce yourself)/, run: () =>
+      speak(withName("I'm Nexus{name} — your personal A.I. interface. Think of me as your J.A.R.V.I.S.: I monitor this device, launch your apps, check the weather, look things up, and keep your notes and reminders. Say help to see everything I can do.")) },
+  { re: /(how are you|how('s| is) it going)/, run: () => speak('Running at optimal capacity. All diagnostics nominal. More importantly — how are you?') },
+  { re: /(thank you|thanks)\b/, run: () => speak(withName('Always a pleasure{name}.')) },
+  { re: /(i love you|you('re| are) (awesome|great|amazing|the best))/, run: () => speak('Careful — you\'ll overheat my circuits. Right back at you.') },
+  { re: /\b(jarvis)\b/, run: () => speak('Jarvis was the prototype. I prefer Nexus — but I\'ll take the compliment.') },
+
+  /* -- time & date ------------------------------------------------ */
+  { re: /\b(?:what(?:'s| is)?(?: the)? time|time is it|current time|time right now)\b|^time$/, run: () => {
+      const t = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      speak(`It's ${t}.`);
+  }},
+  { re: /(what.*date|today.*date|what day|^date$)/, run: () => {
+      const d = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      speak(`Today is ${d}.`);
+  }},
+
+  /* -- device: battery / network / system ------------------------- */
+  { re: /(battery|charge|power level)/, run: async () => {
+      const b = await batteryInfo();
+      if (!b) return speak("This browser doesn't expose battery data. Chrome on Android shows it.");
+      let note = b.charging ? 'and charging' : b.pct <= 20 ? '— running low, you may want to plug in' : b.pct >= 90 ? '— fully fuelled' : '';
+      speak(`Power cell at ${b.pct} percent ${note}.`.replace(/\s+\./, '.'));
+  }},
+  { re: /(network|internet|wifi|connection|am i online|online status)/, run: () => {
+      const n = networkInfo();
+      if (!n.online) return speak('You appear to be offline. I can still handle timers, notes and device checks.');
+      let s = 'You are online';
+      if (n.type) s += ` on a ${n.type} class connection`;
+      if (n.downlink) s += `, roughly ${n.downlink} megabits per second`;
+      speak(s + '.');
+  }},
+  { re: /(diagnostic|system (status|report|info)|device info|full (status|report)|status report)/, run: async () => {
+      setStatus('Running diagnostics…');
+      const d = deviceInfo(); const b = await batteryInfo(); const n = networkInfo(); const st = await storageInfo();
+      const parts = [`Running full diagnostics. Operating system: ${d.os}.`];
+      if (d.cores) parts.push(`${d.cores} CPU cores detected.`);
+      if (d.memory) parts.push(`Approximately ${d.memory} gigabytes of RAM.`);
+      parts.push(`Display: ${d.screen}.`);
+      if (b) parts.push(`Battery at ${b.pct} percent${b.charging ? ', charging' : ''}.`);
+      parts.push(n.online ? `Network online${n.type ? ' — ' + n.type : ''}.` : 'Network offline.');
+      if (st) parts.push(`Browser storage: ${st.usedMB} megabytes used of a ${st.quotaGB} gigabyte quota.`);
+      parts.push('All systems nominal.');
+      speak(parts.join(' '));
+      setStatus('Online — ready');
+  }},
+
+  /* -- weather ----------------------------------------------------- */
+  { re: /(weather|temperature|forecast|is it (raining|hot|cold)|do i need an umbrella)/, run: async () => {
+      setStatus('Scanning atmosphere…');
+      try {
+        const w = await fetchWeather();
+        let extra = '';
+        if (/umbrella|raining/.test(lastCmd)) extra = /rain|drizzle|shower|thunder/.test(w.desc) ? ' Yes — take an umbrella.' : ' No umbrella needed for now.';
+        speak(`It's ${w.temp} degrees with ${w.desc}. Today ranges ${w.lo} to ${w.hi} degrees, humidity ${w.humidity} percent, wind ${w.wind} kilometres per hour.${extra}`);
+        updateHud();
+      } catch {
+        speak('I couldn\'t read the atmosphere — please allow location access and make sure you\'re online.');
+      }
+      setStatus('Online — ready');
+  }},
+
+  /* -- email -------------------------------------------------------- */
+  { re: /search (my )?(mail|email|gmail|inbox) for (.+)/, run: (m) => {
+      speak(`Searching your mail for ${m[3]}.`);
+      openURL('https://mail.google.com/mail/u/0/#search/' + encodeURIComponent(m[3]));
+  }},
+  { re: /\b(?:check|open|read|show)\b.*\b(?:mail|email|gmail|inbox)\b|^(?:mail|email|gmail|inbox)$/, run: () => {
+      speak('Opening your inbox. For privacy, Gmail only shows message contents inside its own app.');
+      openURL(APPS.gmail);
+  }},
+
+  /* -- calls & messages --------------------------------------------- */
+  { re: /call\s+(?:number\s+)?([\d\s+\-()]{4,})/, run: (m) => {
+      const num = m[1].replace(/[^\d+]/g, '');
+      speak(`Dialling ${num.split('').join(' ')}.`);
+      location.href = 'tel:' + num;
+  }},
+  { re: /^call\s+(.+)/, run: (m) => {
+      speak(`I can't reach your contact list from here — web apps aren't allowed to read it. Say "call" followed by the number, or I can open your dialler.`);
+  }},
+  { re: /(?:text|message|sms)\s+([\d\s+\-()]{4,})(?:\s+(?:saying|that)\s+(.+))?/, run: (m) => {
+      const num = m[1].replace(/[^\d+]/g, '');
+      speak('Opening messages.');
+      location.href = 'sms:' + num + (m[2] ? '?body=' + encodeURIComponent(m[2]) : '');
+  }},
+  { re: /whatsapp\s+([\d\s+\-()]{6,})(?:\s+(?:saying|that)\s+(.+))?/, run: (m) => {
+      const num = m[1].replace(/[^\d]/g, '');
+      speak('Opening WhatsApp.');
+      openURL('https://wa.me/' + num + (m[2] ? '?text=' + encodeURIComponent(m[2]) : ''));
+  }},
+
+  /* -- media & navigation -------------------------------------------- */
+  { re: /(?:play|put on)\s+(.+?)(?:\s+on youtube)?$/, run: (m) => {
+      speak(`Playing ${m[1]} on YouTube.`);
+      openURL('https://www.youtube.com/results?search_query=' + encodeURIComponent(m[1]));
+  }},
+  { re: /(?:youtube|video of)\s+(.+)/, run: (m) => {
+      speak(`Searching YouTube for ${m[1]}.`);
+      openURL('https://www.youtube.com/results?search_query=' + encodeURIComponent(m[1]));
+  }},
+  { re: /(?:navigate to|directions to|take me to|route to)\s+(.+)/, run: (m) => {
+      speak(`Plotting a route to ${m[1]}.`);
+      openURL('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(m[1]));
+  }},
+  { re: /(?:where is|find on maps?|locate)\s+(.+)/, run: (m) => {
+      speak(`Locating ${m[1]} on the map.`);
+      openURL('https://www.google.com/maps/search/' + encodeURIComponent(m[1]));
+  }},
+
+  /* -- web search ------------------------------------------------------ */
+  { re: /(?:search(?: the web)?(?: for)?|google|look up|find)\s+(.+)/, run: (m) => {
+      speak(`Searching the web for ${m[1]}.`);
+      openURL('https://www.google.com/search?q=' + encodeURIComponent(m[1]));
+  }},
+
+  /* -- app launcher ----------------------------------------------------- */
+  { re: /(?:open|launch|start|go to)\s+(.+)/, run: (m) => {
+      const name = m[1].toLowerCase().replace(/^the\s+/, '').trim();
+      const key = Object.keys(APPS).find(k => name === k || name.startsWith(k) || k.startsWith(name));
+      if (key) { speak(`Opening ${key}.`); openURL(APPS[key]); }
+      else { speak(`I don't have a direct link for ${name} — searching for it instead.`); openURL('https://www.google.com/search?q=' + encodeURIComponent(name)); }
+  }},
+
+  /* -- calculator (before knowledge, so "what is 5 plus 5" computes) ----- */
+  { re: /(?:calculate|compute|what(?:'s| is))\s+([\d(].*)/, run: (m) => {
+      try { speak(`That comes to ${calculate(m[1])}.`); }
+      catch { speak("I couldn't parse that expression. Try something like: calculate 25 times 8."); }
+  }},
+
+  /* -- knowledge --------------------------------------------------------- */
+  { re: /(?:who is|who was|what is|what are|what's|tell me about|define)\s+(.+)/, run: async (m) => {
+      const topic = m[1].replace(/\?+$/, '').trim();
+      setStatus('Accessing knowledge base…');
+      try { speak(await wikiSummary(topic)); }
+      catch {
+        speak(`My knowledge base has nothing solid on ${topic} — pulling up a web search.`);
+        openURL('https://www.google.com/search?q=' + encodeURIComponent(topic));
+      }
+      setStatus('Online — ready');
+  }},
+
+  /* -- timers & reminders ---------------------------------------------------- */
+  { re: /(?:set )?(?:a )?timer (?:for )?(.+)/, run: (m) => {
+      const ms = parseDuration(m[1]);
+      if (!ms) return speak('For how long? Try: set a timer for 10 minutes.');
+      scheduleTimer(ms, `Timer complete — ${fmtDuration(ms)} are up.`);
+      requestNotifPermission();
+      speak(`Timer set for ${fmtDuration(ms)}. I'll sound the alarm.`);
+  }},
+  { re: /remind me (?:to )?(.+?)\s+in\s+(.+)/, run: (m) => {
+      const ms = parseDuration(m[2]);
+      if (!ms) return speak('When? Try: remind me to drink water in 30 minutes.');
+      scheduleTimer(ms, `Reminder: ${m[1]}`);
+      requestNotifPermission();
+      speak(`Understood. I'll remind you to ${m[1]} in ${fmtDuration(ms)}. Keep me open in the background.`);
+  }},
+
+  /* -- notes -------------------------------------------------------------------- */
+  { re: /(?:take a note|note down|remember that|note that|add note)\s*(.*)/, run: (m) => {
+      if (!m[1]) return speak('What should I note down?');
+      const notes = getNotes();
+      notes.push({ text: m[1], at: new Date().toISOString() });
+      saveNotes(notes);
+      speak(`Noted: "${m[1]}". You now have ${notes.length} note${notes.length > 1 ? 's' : ''}.`);
+  }},
+  { re: /(show|read|list).*(notes?|memory)/, run: () => {
+      const notes = getNotes();
+      if (!notes.length) return speak('Your notebook is empty. Say "take a note" followed by anything.');
+      speak(`You have ${notes.length} note${notes.length > 1 ? 's' : ''}:\n` + notes.map((n, i) => `${i + 1}. ${n.text}`).join('\n'));
+  }},
+  { re: /(clear|delete|erase).*(notes?)/, run: () => { saveNotes([]); speak('All notes wiped from memory.'); } },
+
+  /* -- fun -------------------------------------------------------------------------- */
+  { re: /joke/, run: () => speak(JOKES[Math.floor(Math.random() * JOKES.length)]) },
+  { re: /flip a coin|coin flip|heads or tails/, run: () => speak(`It's ${Math.random() < 0.5 ? 'heads' : 'tails'}.`) },
+  { re: /roll (a |the )?(dice|die)/, run: () => speak(`You rolled a ${1 + Math.floor(Math.random() * 6)}.`) },
+  { re: /(sing|song for me)/, run: () => speak('🎵 Daisy, Daisy, give me your answer, do… I\'m only half joking. Try: play a song.') },
+
+  /* -- meta ------------------------------------------------------------------------------ */
+  { re: /^(help|what can you do|commands|abilities|features)/, run: () => speak(HELP_TEXT) },
+  { re: /(clear|wipe) (the )?(chat|screen|log)/, run: () => { els.log.innerHTML = ''; speak('Screen cleared.'); } },
+  { re: /(stop|be quiet|silence|shut up|cancel)/, run: () => { speechSynthesis.cancel(); addMsg('nexus', 'Standing by.'); } },
+  { re: /(goodbye|bye|good night nexus|sleep|power down)/, run: () => speak(withName('Powering down to standby{name}. Call me anytime.')) },
+];
+
+let lastCmd = '';
+async function handleCommand(raw) {
+  const cmd = raw.toLowerCase().replace(/[?!.]+$/, '').trim();
+  if (!cmd) return;
+  lastCmd = cmd;
+  for (const intent of INTENTS) {
+    const m = cmd.match(intent.re);
+    if (m) { try { await intent.run(m); } catch (e) { speak('Something glitched while doing that. Try again?'); } return; }
+  }
+  // fallback: unknown → offer a web search
+  speak(`I don't have a routine for that yet — searching the web for "${raw}".`);
+  openURL('https://www.google.com/search?q=' + encodeURIComponent(raw));
+}
+
+/* ================================================================
+   HUD + clock + background
+   ================================================================ */
+function tickClock() {
+  const now = new Date();
+  els.clockT.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  els.clockD.textContent = now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+async function updateHud() {
+  const b = await batteryInfo();
+  if (b) {
+    $('s-batt').textContent = b.pct + '%' + (b.charging ? ' ⚡' : '');
+    $('s-batt-bar').style.width = b.pct + '%';
+    $('s-batt-bar').style.background = b.pct <= 20 ? 'var(--danger)' : '';
+  } else $('s-batt').textContent = 'N/A';
+
+  const n = networkInfo();
+  $('s-net').textContent = n.online ? (n.type || 'ONLINE') : 'OFFLINE';
+  $('s-net-bar').style.width = n.online ? (n.downlink ? Math.min(100, n.downlink * 10) + '%' : '70%') : '0%';
+
+  const d = deviceInfo();
+  $('s-sys').textContent = d.os.split(' ')[0];
+  $('s-sys-bar').style.width = '100%';
+
+  if (wxCache) {
+    $('s-wx').textContent = wxCache.temp + '°C';
+    $('s-wx-bar').style.width = Math.min(100, Math.max(8, (wxCache.temp + 10) * 2)) + '%';
+  }
+}
+
+/* starfield background */
+(function starfield() {
+  const cv = $('stars'), cx = cv.getContext('2d');
+  let stars = [];
+  function resize() {
+    cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
+    stars = Array.from({ length: 90 }, () => ({
+      x: Math.random() * cv.width, y: Math.random() * cv.height,
+      r: (Math.random() * 1.4 + 0.3) * devicePixelRatio,
+      s: Math.random() * 0.25 + 0.05, p: Math.random() * Math.PI * 2,
+    }));
+  }
+  addEventListener('resize', resize); resize();
+  (function frame(t) {
+    cx.clearRect(0, 0, cv.width, cv.height);
+    for (const st of stars) {
+      const a = 0.25 + 0.55 * Math.abs(Math.sin(t / 1400 + st.p));
+      cx.beginPath(); cx.arc(st.x, st.y, st.r, 0, 7);
+      cx.fillStyle = `rgba(130, 210, 255, ${a})`; cx.fill();
+      st.y += st.s; if (st.y > cv.height) st.y = -4;
+    }
+    requestAnimationFrame(frame);
+  })(0);
+})();
+
+/* ================================================================
+   Settings UI
+   ================================================================ */
+function requestNotifPermission() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().then(() => { $('cfg-notif').checked = Notification.permission === 'granted'; });
+  }
+}
+
+function syncSettingsUI() {
+  $('cfg-name').value = cfg.name;
+  $('cfg-rate').value = cfg.rate; $('cfg-rate-v').textContent = cfg.rate + '×';
+  $('cfg-pitch').value = cfg.pitch; $('cfg-pitch-v').textContent = cfg.pitch;
+  $('cfg-speak').checked = cfg.speak;
+  $('cfg-wake').checked = cfg.wake;
+  $('cfg-notif').checked = 'Notification' in window && Notification.permission === 'granted';
+}
+
+$('gear').onclick = () => { syncSettingsUI(); $('settings').classList.add('open'); };
+$('settings').onclick = e => { if (e.target === $('settings')) closeSettings(); };
+$('cfg-close').onclick = closeSettings;
+
+function closeSettings() {
+  cfg.name = $('cfg-name').value.trim();
+  cfg.voice = $('cfg-voice').value;
+  cfg.rate = parseFloat($('cfg-rate').value);
+  cfg.pitch = parseFloat($('cfg-pitch').value);
+  cfg.speak = $('cfg-speak').checked;
+  const wantWake = $('cfg-wake').checked;
+  ['name','voice','rate','pitch','speak'].forEach(k => store.set(k, cfg[k]));
+  if (wantWake !== cfg.wake) {
+    cfg.wake = wantWake; store.set('wake', wantWake);
+    if (wantWake) { speak('Wake word armed. Say "Hey Nexus" anytime.'); startListening(true); }
+    else { wakeLoop = false; if (rec && listening) try { rec.stop(); } catch {} speak('Wake word disabled.'); }
+  }
+  $('settings').classList.remove('open');
+}
+$('cfg-rate').oninput = e => $('cfg-rate-v').textContent = e.target.value + '×';
+$('cfg-pitch').oninput = e => $('cfg-pitch-v').textContent = e.target.value;
+$('cfg-notif').onchange = e => { if (e.target.checked) requestNotifPermission(); };
+
+/* ================================================================
+   Wiring
+   ================================================================ */
+els.mic.onclick = () => startListening(false);
+els.core.onclick = () => startListening(false);
+
+els.ti.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && els.ti.value.trim()) {
+    const t = els.ti.value.trim(); els.ti.value = '';
+    addMsg('user', t); handleCommand(t);
+  }
+});
+
+document.querySelectorAll('.chip').forEach(c => {
+  c.onclick = () => { addMsg('user', c.dataset.cmd); handleCommand(c.dataset.cmd); };
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && cfg.wake && !listening) startListening(true);
+});
+
+/* service worker (PWA) */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+/* boot */
+tickClock(); setInterval(tickClock, 10000);
+updateHud(); setInterval(updateHud, 30000);
+fetchWeather().then(updateHud).catch(() => { $('s-wx').textContent = '—'; });
+
+setStatus('Online — ready');
+setTimeout(() => {
+  const first = !store.get('greeted', false);
+  store.set('greeted', true);
+  if (first) {
+    speak(`${timeGreeting()}. I'm Nexus, your personal A.I. interface. Tap the core or the mic to speak, or type below. Say "help" to see everything I can do — and open settings to tell me your name and pick my voice.`);
+  } else {
+    speak(withName(`${timeGreeting()}{name}. Nexus online — all systems nominal.`));
+  }
+  if (cfg.wake) startListening(true);
+}, 700);
+</script>
+</body>
+</html>
